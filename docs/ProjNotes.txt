@@ -119,4 +119,4 @@ These enhnacements can implement later
 Phase 2 
 
         if there any econimic news expecting rite at the top of hour , bottom of hour or middle of the hour...will avoid around those minutues 
-         
+        manual run ..option with which asset class  

@@ -55,8 +55,23 @@ class AssetClassRules:
         return re.sub(r"[^a-z0-9]+", "_", self.name.lower()).strip("_")
 
 
+END_OF_HOUR_MODES = ("close_all", "carry_winners")
+RISK_SCOPES = ("per_asset", "account")
+TIMEFRAMES = ("M1", "M5", "M15", "M30", "H1", "H4")
+
+
 @dataclass(frozen=True)
 class Settings:
+    # --- hourly flow -------------------------------------------------------
+    # close_all: every hour starts flat. carry_winners: trades in profit by >= carry_min_r R
+    # stay open into the next hour with SL at breakeven or better, trailing, TP removed.
+    end_of_hour: str = "close_all"
+    carry_min_r: float = 0.5
+    trail_atr_tf: str = "M5"
+    trail_atr_mult: float = 3.0
+    # per_asset: HLL/REWARD per asset-class bot. account: one HLL/REWARD shared by all bots.
+    risk_scope: str = "per_asset"
+    # --- engine ------------------------------------------------------------
     poll_seconds: int = 15
     prep_lead_minutes: int = 15
     close_buffer_seconds: int = 60  # flatten this many seconds before the hour ends
@@ -114,6 +129,10 @@ def _coerce(name: str, raw: str):
         return int(float(raw))
     if t in ("float", float):
         return float(raw.rstrip("%"))
+    if name in ("end_of_hour", "risk_scope"):
+        return raw.lower()
+    if name == "trail_atr_tf":
+        return raw.upper()
     return raw
 
 
@@ -187,6 +206,19 @@ def parse_rules(text: str) -> Rules:
 
 def _validate(risk: RiskRules, classes: list[AssetClassRules], s: Settings) -> list[str]:
     w = []
+    if s.end_of_hour not in END_OF_HOUR_MODES:
+        raise RulesError(f"end_of_hour must be one of {END_OF_HOUR_MODES}")
+    if s.risk_scope not in RISK_SCOPES:
+        raise RulesError(f"risk_scope must be one of {RISK_SCOPES}")
+    if s.trail_atr_tf not in TIMEFRAMES:
+        raise RulesError(f"trail_atr_tf must be one of {TIMEFRAMES}")
+    if s.trail_atr_mult <= 0 or s.carry_min_r < 0:
+        raise RulesError("trail_atr_mult must be > 0 and carry_min_r >= 0")
+    if s.risk_scope == "account":
+        if any((c.risk.hll_pct, c.risk.reward_pct) != (risk.hll_pct, risk.reward_pct) for c in classes):
+            w.append("risk_scope=account: per-class HLL/REWARD overrides are ignored (TLL overrides still apply)")
+        if risk.tll_pct > risk.hll_pct:
+            raise RulesError("TLL cannot exceed HLL")
     for c in classes:
         r = c.risk
         for label, v in (("TLL", r.tll_pct), ("HLL", r.hll_pct), ("REWARD", r.reward_pct)):
@@ -200,7 +232,7 @@ def _validate(risk: RiskRules, classes: list[AssetClassRules], s: Settings) -> l
         raise RulesError("DLL must be between 0 and 100%")
     if risk.dll_pct > 10:
         w.append(f"DLL {risk.dll_pct}%: five bad days could cost ~{100 - 100 * (1 - risk.dll_pct / 100) ** 5:.0f}% of the account")
-    total_hll = sum(c.risk.hll_pct for c in classes)
+    total_hll = sum(c.risk.hll_pct for c in classes) if s.risk_scope == "per_asset" else risk.hll_pct
     if total_hll > risk.dll_pct:
         w.append(f"sum of HLL across classes ({total_hll}%) exceeds DLL ({risk.dll_pct}%): one bad hour can end the day")
     if s.poll_seconds < 1:

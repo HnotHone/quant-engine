@@ -26,11 +26,12 @@ TLL : 0.5%, HLL : 1%, REWARD : 2%, DLL : {dll}%
 SETTINGS
 poll_seconds : 60
 auth_retry_wait_seconds : 5
+{extra}
 """
 
 
-def build(tmp_path, feed, dll=50, fail_logins=0, side=Side.BUY):
-    rules = parse_rules(RULES.format(dll=dll))
+def build(tmp_path, feed, dll=50, fail_logins=0, side=Side.BUY, extra=""):
+    rules = parse_rules(RULES.format(dll=dll, extra=extra))
     clock = SimClock(SUNDAY_OPEN - timedelta(minutes=20))
     broker = PaperBroker(clock, feed, balance=10_000, fail_logins=fail_logins)
     engine = Engine(rules, broker, clock, creds_provider=lambda: None, state_dir=tmp_path / "state",

@@ -10,7 +10,7 @@ import pandas as pd
 @dataclass
 class DailyReport:
     trading_day: str
-    by_hour: pd.DataFrame  # rows = hour, cols = asset class, values = realized P&L
+    by_hour: pd.DataFrame  # rows = hour, cols = asset class, values = mark-to-market hour P&L
     by_asset: pd.DataFrame
     by_strategy: pd.DataFrame
     trades: pd.DataFrame
@@ -64,15 +64,16 @@ def build_daily_report(ledger_dir: str | Path, trading_day: str, start_equity: f
         by_hour = pd.DataFrame()
         by_asset = pd.DataFrame()
     else:
-        by_hour = hours.pivot_table(index="hour", columns="asset_class", values="realized_pnl", aggfunc="sum", fill_value=0.0)
+        by_hour = hours.pivot_table(index="hour", columns="asset_class", values="pnl", aggfunc="sum", fill_value=0.0)
         by_hour = by_hour.reindex(list(dict.fromkeys(hours["hour"])))  # session order, not text order
         by_hour["TOTAL"] = by_hour.sum(axis=1)
         by_asset = hours.groupby("asset_class").agg(
-            pnl=("realized_pnl", "sum"), trades=("trades", "sum"), wins=("wins", "sum"),
+            pnl=("pnl", "sum"), trades=("trades", "sum"), wins=("wins", "sum"),
+            carried=("carried", "sum"),
             hours_run=("hour", "count"),
             target_hours=("status", lambda s: int((s == "target").sum())),
             hll_hours=("status", lambda s: int((s == "hll").sum())),
-            positive_hours=("realized_pnl", lambda s: int((s > 0).sum())),
+            positive_hours=("pnl", lambda s: int((s > 0).sum())),
         )
         by_asset["win_rate"] = (by_asset["wins"] / by_asset["trades"].where(by_asset["trades"] > 0)).fillna(0.0)
 

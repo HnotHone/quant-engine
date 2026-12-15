@@ -81,6 +81,10 @@ class Broker(ABC):
     def close_position(self, ticket: int, reason: str = "manual") -> OrderResult: ...
 
     @abstractmethod
+    def modify_position(self, ticket: int, sl: float, tp: float) -> OrderResult:
+        """Change SL/TP of an open position. tp=0 removes the take-profit."""
+
+    @abstractmethod
     def positions(self, magic: int | None = None) -> list[Position]: ...
 
     @abstractmethod

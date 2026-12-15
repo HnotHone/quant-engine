@@ -16,7 +16,7 @@ class FakeMT5:
     TIMEFRAME_H1, TIMEFRAME_H4, TIMEFRAME_D1, TIMEFRAME_W1 = 16385, 16388, 16408, 32769
     ACCOUNT_TRADE_MODE_DEMO, SYMBOL_TRADE_MODE_FULL = 0, 4
     ORDER_TYPE_BUY, ORDER_TYPE_SELL, POSITION_TYPE_BUY = 0, 1, 0
-    TRADE_ACTION_DEAL, ORDER_TIME_GTC = 1, 0
+    TRADE_ACTION_DEAL, TRADE_ACTION_SLTP, ORDER_TIME_GTC = 1, 6, 0
     ORDER_FILLING_FOK, ORDER_FILLING_IOC, ORDER_FILLING_RETURN = 0, 1, 2
     TRADE_RETCODE_DONE = 10009
     DEAL_ENTRY_IN, DEAL_ENTRY_OUT, DEAL_ENTRY_OUT_BY, DEAL_TYPE_BUY = 0, 1, 3, 0
@@ -49,7 +49,7 @@ class FakeMT5:
 
     def order_send(self, req):
         self.sent.append(req)
-        return NS(retcode=10009, order=555, price=req["price"], comment="done")
+        return NS(retcode=10009, order=555, price=req.get("price", 0.0), comment="done")
 
     def copy_rates_from_pos(self, symbol, tf, start, count):
         dt = np.dtype([("time", "i8"), ("open", "f8"), ("high", "f8"), ("low", "f8"), ("close", "f8")])
@@ -113,3 +113,12 @@ def test_credentials_never_print_password(monkeypatch):
     monkeypatch.delenv("MT5_PASSWORD")
     with pytest.raises(AuthError):
         Credentials.from_env()
+
+
+def test_modify_position_sends_sltp_request():
+    fake = FakeMT5()
+    b = MT5Broker(fake, server_utc_offset_hours=0)
+    assert b.modify_position(555, 2000.004, 0).ok
+    req = fake.sent[-1]
+    assert req["action"] == fake.TRADE_ACTION_SLTP and req["position"] == 555
+    assert req["sl"] == 2000.0 and req["tp"] == 0.0

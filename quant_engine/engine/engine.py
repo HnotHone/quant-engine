@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from quant_engine.bot import BotStatus, TradeBot
+from quant_engine.bot import BotStatus, OpenTrade, TradeBot, trade_record
 from quant_engine.broker.base import Broker, BrokerError, Credentials
 from quant_engine.clock import Clock
 from quant_engine.engine.prep import PrepResult, prepare
@@ -26,7 +26,7 @@ from quant_engine.learning import StrategyTracker
 from quant_engine.logs import bot_logger, close_logger
 from quant_engine.notify import Notifier
 from quant_engine.reporting import Ledger, build_daily_report
-from quant_engine.risk import DailyGuard
+from quant_engine.risk import DailyGuard, HourlyBudget, HourRiskPool
 from quant_engine.rules import Rules
 from quant_engine.strategies import Strategy, build_strategies
 from quant_engine.trading_calendar import HourWindow, TradingCalendar, TradingDay
@@ -63,6 +63,7 @@ class Engine:
         self.failed_auth_windows = 0
         self.auth_paused = False
         self.reports: list[Path] = []
+        self.carried: dict[str, list[OpenTrade]] = {}  # asset class -> winners handed to the next hour
         self._missing_alerted: set[str] = set()
 
     # ---------------------------------------------------------------- driver
@@ -147,11 +148,13 @@ class Engine:
         self.handled.add(window.key)
         prep = self.prepared.get(window.key)
         if prep is None or not prep.ok:
+            self._release_carried(window, "window_skipped")
             return
         if self.day is None or self.day.day != window.trading_day:
             self._begin_day(window, prep.equity)
         if self.daily and self.daily.halted:
             log.info("window %s skipped: daily loss limit already hit", window.key)
+            self._release_carried(window, "daily_limit")
             return
         try:
             self._close_orphans()
@@ -159,22 +162,39 @@ class Engine:
         except BrokerError as exc:
             self.notifier.notify("error", f"window {window.key} skipped: {exc}")
             return
+        s = self.rules.settings
+        shared = (HourRiskPool("ACCOUNT", HourlyBudget.from_rules(self.rules.risk, equity))
+                  if s.risk_scope == "account" else None)
+        allow_carry = self.day is not None and window.end < self.day.end  # never carry past the session close
         stamp = window.start.astimezone(self.calendar.tz).strftime("%Y%m%d_%H%M")
         for ac in self.rules.asset_classes:
             specs = prep.classes.get(ac.name)
             if not specs:
                 continue
             logger = bot_logger(self.log_dir, ac.slug, stamp)
-            self.bots.append(TradeBot(ac, specs, self.broker, window, equity, self.strategies_factory(),
-                                      self.tracker, self.ledger, self.rules.settings, logger,
-                                      daily_remaining=self._daily_remaining))
+            bot = TradeBot(ac, specs, self.broker, window, equity, self.strategies_factory(), self.tracker,
+                           self.ledger, s, logger, daily_remaining=self._daily_remaining, pool=shared,
+                           allow_carry=allow_carry)
+            bot.adopt(self.carried.pop(ac.name, []))
+            self.bots.append(bot)
+        self._release_carried(window, "no_bot")  # classes that have no bot this hour
         self.active = window if self.bots else None
-        log.info("window %s started with %d bot(s), equity %.2f", window.key, len(self.bots), equity)
+        log.info("window %s started with %d bot(s), equity %.2f, risk scope %s", window.key, len(self.bots),
+                 equity, s.risk_scope)
 
     def _step_active(self, now: datetime) -> None:
         assert self.active is not None
         for bot in self.bots:
             bot.step(now)
+        # A shared (account) pool can be pushed over its limit by a bot stepped after the others.
+        pools = {id(b.pool): b.pool for b in self.bots if b.running}
+        for pool in pools.values():
+            state = pool.status()
+            if state in ("target", "hll"):
+                log.info("pool '%s' %s: %.2f", pool.name, state, pool.pnl())
+                for b in self.bots:
+                    if b.pool is pool:
+                        b.finish(BotStatus.TARGET if state == "target" else BotStatus.HLL)
         equity = self.broker.account().equity
         if self.daily and not self.daily.halted and self.daily.check(equity):
             for bot in self.bots:
@@ -185,12 +205,15 @@ class Engine:
             self._end_window()
 
     def _end_window(self) -> None:
+        summary = {}
         for bot in self.bots:
             rec = bot.finish(BotStatus.WINDOW_END)
             self.ledger.add_hour(rec)
+            if bot.carried_out:
+                self.carried[bot.asset.name] = bot.carried_out
+            summary[bot.asset.name] = f"{rec.pnl:+.2f} ({rec.status}{', carried %d' % rec.carried if rec.carried else ''})"
             close_logger(bot.log)
-        log.info("window %s finished: %s", self.active.key if self.active else "?",
-                 {b.asset.name: f"{b.realized:+.2f} ({b.status.value})" for b in self.bots})
+        log.info("window %s finished: %s", self.active.key if self.active else "?", summary)
         self.bots = []
         self.active = None
 
@@ -219,9 +242,28 @@ class Engine:
             return float("inf")
         return self.daily.remaining(self.broker.account().equity)
 
+    def _release_carried(self, window: HourWindow, reason: str) -> None:
+        """Close carried winners that no bot will adopt (window skipped, class has no bot, daily halt)."""
+        for asset_name, trades in list(self.carried.items()):
+            for ot in trades:
+                try:
+                    res = self.broker.close_position(ot.ticket, reason)
+                    closed = self.broker.closed_trade(ot.ticket) if res.ok else None
+                except BrokerError as exc:
+                    self.notifier.notify("warning", f"could not close carried #{ot.ticket} {ot.symbol} ({exc}); "
+                                                    f"its trailing stop stays on the server")
+                    continue
+                if closed is not None:
+                    self.ledger.add_trade(trade_record(window, asset_name, ot, closed, reason))
+                    log.info("closed carried #%d %s (%s): P&L %.2f", ot.ticket, ot.symbol, reason, closed.profit)
+            del self.carried[asset_name]
+
     def _close_orphans(self) -> None:
         """Positions with our magic number not owned by a live bot (e.g. after a crash/restart)."""
+        carried = {ot.ticket for trades in self.carried.values() for ot in trades}
         for p in self.broker.positions(self.rules.settings.magic):
+            if p.ticket in carried:
+                continue
             log.warning("closing orphan position #%d %s", p.ticket, p.symbol)
             self.broker.close_position(p.ticket, "orphan")
 
@@ -229,3 +271,6 @@ class Engine:
         if self.active is not None:
             log.info("shutdown: closing active window")
             self._end_window()
+        if self.carried:
+            log.warning("shutdown with carried positions %s; they keep their server-side stops and are "
+                        "closed as orphans at the next start", [ot.ticket for t in self.carried.values() for ot in t])

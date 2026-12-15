@@ -16,7 +16,7 @@ asset class, and writes a daily report by asset class and hour.
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt pytest
 
-python -m pytest                                                          # 57 tests, ~3 s
+python -m pytest                                                          # 64 tests, ~4 s
 python -m quant_engine check-rules --rules configs/rules.txt              # validate the rules file
 python -m quant_engine simulate --rules configs/rules.txt --days 1        # 1 trading day in ~30 s
 python -m quant_engine run --rules configs/rules.txt --broker paper       # 24/7 loop, paper account
@@ -59,7 +59,8 @@ Synthetic data (the default) only exercises the plumbing. **Its P&L means nothin
 | Step 4: own log per bot | `logs/tradebot_<class>_<YYYYMMDD_HHMM>.log` |
 | Plan / setups / highest probability | `strategies/` (8 strategies) + scoring + learned weights |
 | One order per asset; TLL closes it, then re-scan | `TradeBot._scan/_enter`, TLL backstop in `step()` |
-| HLL → stop that bot for the hour; REWARD → done | `risk.HourlyBudget`, `TradeBot.step()` |
+| HLL → stop for the hour; REWARD → done; per asset **or** whole account | `risk.HourRiskPool` (`risk_scope`), `TradeBot.step()` |
+| Start fresh every hour **or** carry winners with a trailing stop | `end_of_hour`, `TradeBot._try_carry/_trail/adopt`, `Engine._end_window` |
 | Step 5: daily loss limit (DLL) stops the day | `risk.DailyGuard`, `Engine._step_active()` |
 | Step 7: daily report by asset and hour | `reporting/daily.py` → `reports/<day>/report.md` + CSVs |
 | Learn what works and evolve | `learning/tracker.py` (per class × strategy R-multiples, shrinkage, decay) |
@@ -138,15 +139,39 @@ TLL : 5% , HLL : 10%     # per trade / per bot per hour, % of equity at hour sta
 DLL : 20%                # whole account per trading day, % of day-start equity (default 20)
 REWARD: 20%              # per bot per hour profit target
 SETTINGS                 # optional; any field of rules.Settings
+end_of_hour : close_all  # or carry_winners
+risk_scope  : per_asset  # or account
 poll_seconds : 15
 ```
 
+### Hourly flow: `end_of_hour`
+
+| Value | At the end of each hour |
+|---|---|
+| `close_all` (default) | Every position is closed ~60 s before the hour ends. Each hour starts flat. |
+| `carry_winners` | Positions in profit by ≥ `carry_min_r` × their initial risk stay open. The stop moves to breakeven or better, then trails `trail_atr_mult` × ATR(`trail_atr_tf`) behind price (only ever tightening). TP is removed so the winner can run. The next hour's bot of the same asset class adopts it. Losers and small winners are closed. If the stop can't be moved, the trade is closed instead of carried unprotected. Nothing is carried past the 3 PM session close, or into an hour that is skipped (login failure, daily limit). |
+
+**Hour P&L is mark-to-market.** It counts closed trades plus the change in value of open trades
+during that hour. A carried trade's profit is split across the hours it lived through, so an hour
+can't hit REWARD on profit an earlier hour earned. `hours.csv` shows `pnl`, `realized_pnl`,
+`carried` and `carried_value`; `trades.csv` shows `hours_carried`.
+
+### Risk scope: `risk_scope`
+
+| Value | HLL and REWARD |
+|---|---|
+| `per_asset` (default) | Each asset-class bot has its own HLL/REWARD; per-class overrides apply. One class hitting HLL doesn't stop the others. |
+| `account` | One HLL and one REWARD (from `RISK`) shared by all bots in that hour. When the combined P&L hits either, **all** bots stop. New trades are sized to the account's remaining HLL. |
+
+TLL is always per trade and DLL always per day for the whole account. A trade is sized to
+risk at most min(TLL, HLL left in its pool, DLL left for the day). Because of that, losses approach
+a limit without crossing it, so a limit counts as hit once less than 5% of its budget is left.
+
 ## Decisions made where the spec was open (easy to change)
 
-1. **End of hour:** every bot closes all its positions about 60 s before the hour ends
-   (`close_buffer_seconds`), so each hour's ROI is self-contained. No new entries in the last 10 min.
-2. **TLL/HLL/REWARD apply per asset-class bot**; DLL applies to the whole account. With 4 classes ×
-   10% HLL, one bad hour can use 40% of equity. `check-rules` warns about this.
+1. **End of hour:** configurable, see `end_of_hour` above. No new entries in the last 10 min of an hour.
+2. **Risk scope:** configurable, see `risk_scope` above. With `per_asset`, 4 classes × 10% HLL means one
+   bad hour can use 40% of equity; `check-rules` warns about this.
 3. **The daily limit never overshoots by design.** Trades are sized to fit the remaining daily
    budget, and the day halts when less than 5% of it is left.
 4. **At most 3 trades per symbol per hour** (`max_trades_per_symbol_hour`) to stop churn after

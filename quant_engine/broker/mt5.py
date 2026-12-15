@@ -185,6 +185,23 @@ class MT5Broker(Broker):
             "type_filling": self._filling(p.symbol),
         })
 
+    def modify_position(self, ticket: int, sl: float, tp: float) -> OrderResult:
+        found = self.mt5.positions_get(ticket=ticket)
+        if not found:
+            return OrderResult(False, ticket, message="position not open")
+        p = found[0]
+        info = self.mt5.symbol_info(p.symbol)
+        digits = info.digits if info else 5
+        res = self._send({
+            "action": self.mt5.TRADE_ACTION_SLTP,
+            "symbol": p.symbol,
+            "position": ticket,
+            "sl": round(sl, digits),
+            "tp": round(tp, digits) if tp else 0.0,
+            "magic": p.magic,
+        })
+        return OrderResult(res.ok, ticket, res.price, res.message)
+
     def positions(self, magic: int | None = None) -> list[Position]:
         out = []
         for p in self.mt5.positions_get() or []:

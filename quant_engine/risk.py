@@ -3,10 +3,14 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Protocol
 
 from quant_engine.broker.base import Broker
 from quant_engine.models import Side, SymbolSpec
 from quant_engine.rules import RiskRules
+
+
+BUDGET_EXHAUSTED_PCT = 5.0
 
 
 @dataclass(frozen=True)
@@ -23,10 +27,14 @@ class HourlyBudget:
         return cls(e * rules.tll_pct / 100, e * rules.hll_pct / 100, e * rules.reward_pct / 100)
 
     def status(self, hour_pnl: float) -> str:
-        """'target' | 'hll' | 'ok' for the bot's realized + floating P&L this hour."""
+        """'target' | 'hll' | 'ok' for the pool's mark-to-market P&L this hour.
+
+        Trades are sized to fit the HLL left, so losses approach -HLL without crossing it; the hour
+        counts as HLL once less than BUDGET_EXHAUSTED_PCT % of it is left.
+        """
         if hour_pnl >= self.reward:
             return "target"
-        if hour_pnl <= -self.hll:
+        if hour_pnl <= -self.hll * (1 - BUDGET_EXHAUSTED_PCT / 100):
             return "hll"
         return "ok"
 
@@ -34,6 +42,40 @@ class HourlyBudget:
         """Money a new trade may risk: min(TLL, what is left of HLL after losses + risk already open)."""
         remaining = self.hll + min(realized, 0.0) - open_risk
         return max(0.0, min(self.tll, remaining))
+
+
+class PoolMember(Protocol):
+    realized: float
+
+    def hour_pnl(self) -> float: ...
+
+    def open_risk(self) -> float: ...
+
+
+class HourRiskPool:
+    """HLL + REWARD budget for one hour, shared by its member bots.
+
+    risk_scope=per_asset -> one pool per asset-class bot; risk_scope=account -> one pool for all.
+    """
+
+    def __init__(self, name: str, budget: HourlyBudget):
+        self.name, self.budget = name, budget
+        self.members: list[PoolMember] = []
+
+    def join(self, member: PoolMember) -> None:
+        self.members.append(member)
+
+    def pnl(self) -> float:
+        return sum(m.hour_pnl() for m in self.members)
+
+    def status(self) -> str:
+        return self.budget.status(self.pnl())
+
+    def risk_allowed(self, tll: float) -> float:
+        """What a new trade may risk: min(its TLL, the pool's HLL left after losses and open risk)."""
+        realized = sum(m.realized for m in self.members)
+        open_risk = sum(m.open_risk() for m in self.members)
+        return max(0.0, min(tll, self.budget.hll + min(realized, 0.0) - open_risk))
 
 
 @dataclass
@@ -45,7 +87,7 @@ class DailyGuard:
     start_equity: float
     dll_pct: float
     halted: bool = False
-    exhausted_pct: float = 5.0
+    exhausted_pct: float = BUDGET_EXHAUSTED_PCT
 
     @property
     def floor(self) -> float:

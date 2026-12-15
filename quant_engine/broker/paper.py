@@ -122,6 +122,22 @@ class PaperBroker(Broker):
         self._finalize(o.pos, price, self.clock.now(), reason)
         return OrderResult(True, ticket, price, "closed")
 
+    def modify_position(self, ticket: int, sl: float, tp: float) -> OrderResult:
+        self._require()
+        self._sync()
+        o = self._open.get(ticket)
+        if o is None:
+            return OrderResult(False, ticket, message="position not open")
+        tick = self.tick(o.pos.symbol)
+        exit_px = tick.price_for(o.pos.side, closing=True)
+        s = o.pos.side.sign
+        if s * (exit_px - sl) <= 0:
+            return OrderResult(False, ticket, message="stop on the wrong side of price")
+        if tp and s * (tp - exit_px) <= 0:
+            return OrderResult(False, ticket, message="take-profit on the wrong side of price")
+        o.pos = replace(o.pos, sl=sl, tp=tp)
+        return OrderResult(True, ticket, exit_px, "modified")
+
     def positions(self, magic: int | None = None) -> list[Position]:
         self._require()
         self._sync()
@@ -165,10 +181,10 @@ class PaperBroker(Broker):
                 adj = 0.0 if pos.side is Side.BUY else spread
                 op, hi, lo = bar["open"] + adj, bar["high"] + adj, bar["low"] + adj
                 if pos.side is Side.BUY:
-                    sl_hit, tp_hit = lo <= pos.sl, hi >= pos.tp
+                    sl_hit, tp_hit = lo <= pos.sl, bool(pos.tp) and hi >= pos.tp
                     sl_px = min(op, pos.sl)
                 else:
-                    sl_hit, tp_hit = hi >= pos.sl, lo <= pos.tp
+                    sl_hit, tp_hit = hi >= pos.sl, bool(pos.tp) and lo <= pos.tp
                     sl_px = max(op, pos.sl)
                 if sl_hit or tp_hit:
                     when = t.to_pydatetime()

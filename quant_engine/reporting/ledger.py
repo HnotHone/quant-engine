@@ -26,6 +26,7 @@ class TradeRecord:
     r_multiple: float
     reason: str
     ticket: int
+    hours_carried: int = 0
 
 
 @dataclass(frozen=True)
@@ -34,11 +35,15 @@ class HourRecord:
     hour: str
     asset_class: str
     start_equity: float
-    realized_pnl: float
+    pnl: float  # mark-to-market: realized_pnl + carried_value
+    realized_pnl: float  # this hour's share of trades closed in this hour
+    carried_value: float  # floating P&L of winners handed to the next hour
+    carried: int  # number of positions handed to the next hour
     roi_pct: float
     trades: int
     wins: int
     status: str  # target | hll | window_end | daily_limit | ...
+    risk_pool: str = ""  # asset class name (per_asset) or "ACCOUNT"
 
 
 class Ledger:

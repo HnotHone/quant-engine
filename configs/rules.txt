@@ -15,6 +15,24 @@ DLL : 20%
 REWARD: 20%
 
 SETTINGS
+# --- Hourly flow ------------------------------------------------------------
+# end_of_hour : close_all      -> every hour starts flat (all positions closed ~60s before the hour ends)
+# end_of_hour : carry_winners  -> trades in profit by >= carry_min_r x their risk stay open into the
+#                                 next hour: SL moved to breakeven or better and trailed at
+#                                 trail_atr_mult x ATR(trail_atr_tf), TP removed. Losers still close.
+#                                 Nothing is carried past the 3 PM session close.
+end_of_hour   : close_all
+carry_min_r   : 0.5
+trail_atr_tf  : M5
+trail_atr_mult: 3
+
+# --- Risk scope -------------------------------------------------------------
+# risk_scope : per_asset -> HLL and REWARD apply to each asset-class bot separately
+# risk_scope : account   -> one HLL and one REWARD (from RISK above) shared by all bots that hour
+# TLL is always per trade; DLL is always per day for the whole account.
+risk_scope    : per_asset
+
+# --- Engine -----------------------------------------------------------------
 poll_seconds : 15
 max_trades_per_symbol_hour : 3
 min_score : 0.55
