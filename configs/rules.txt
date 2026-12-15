@@ -1,0 +1,20 @@
+# Quant Engine rules file. Lines starting with # are comments.
+
+ASSETS : (symbols, as named by your broker; suffixes like XAUUSD.m are resolved automatically)
+Metals : XAUUSD, XAGUSD
+FX     : EURUSD, GBPUSD, AUDUSD, NZDUSD, USDJPY, EURJPY, GBPJPY, AUDJPY
+INDX   : NAS100, US30, SPX500, GER30
+CRYPTO : BTCUSD, ETHUSD, SOLUSD, XRPUSD
+# Per-class overrides are optional, e.g.:
+# CRYPTO : BTCUSD, ETHUSD : TLL 1%, HLL 2%
+
+# All % are of equity. TLL/HLL/REWARD are per asset-class bot, per hour. DLL is per day, whole account.
+RISK
+TLL : 5% , HLL : 10%
+DLL : 20%
+REWARD: 20%
+
+SETTINGS
+poll_seconds : 15
+max_trades_per_symbol_hour : 3
+min_score : 0.55

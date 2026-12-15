@@ -1,0 +1,122 @@
+Quant Engine / Trade Bot / Monkey Maker 
+
+
+Business Objective:
+
+we are thinking to build next generation money machine/ tradbot for retail traders (in log term..will make product out of it ). 
+
+The idea is we want to generate configurable positive ROI for every hour, ofcourse with risk..defined in rules.
+
+users needs to define assets ..there is no macro strategy around these ...but idea is like to group them of same type ..whicherer is tends to move together like 
+
+this is mainly intended for MT5 users ..with developer mindset
+
+Metals (XAUUSD , XAGUSD)
+MAJOR FX (EURUSD, GBPUSD, AUDUSD, NZDUSD, USDJPY, EURJPY, GBPJPY, AUDJPY)
+INDCIES (NAS100, US30, SPX500, GER30)
+CRYPTO (BTCUSD, ETHUSD, SOLUSD, XRPUSD)
+STOCKS ()
+
+ 
+
+How it should work:
+
+         New Day Trading hrs begins every day 7PM CST - 3PM CST next day ( Sun 7pm - Friday 3PM) 
+		         
+         Process should run in background continously 24hrs/365 days 
+		 
+		 And this is not any backtesting envriomnet..needs to run in live...its kind of fresh/re-freshes for every hour ..needs to learn from previous working vs non woking methods and need evolve over the time
+
+		 
+			Step1 engine should wake up 15mins before hourly scheule
+		 
+			Step2 engine should do prep work / set the base for rest of the action 
+		 
+		           connect to MT5 user account (user responsible to provide login details)
+				   
+				   if auth failed retry 2 times with out locking out account and inform user ..it will be Ok if we miss that one hr window 
+				   
+				   it needs to evaluate whatever the assets mentioned in rules ...exist / supported by platform/broker not
+				   
+				   After successfull move to next step
+				   
+		 Step3 engine should create different instances of tradebot for each asset class..let that do magic 
+		 
+ 
+		 Step4 tradebot should create its own log file ..so that easy to debug ..ex tradebot_fx_timestamp.log
+		 
+		 Step4 as sooon as tradebot up ..it has to identify plan for its own assets class 
+		 
+		         Identify setup / plan for its trading class 
+				 
+				 ROI is sum of all orders 
+				 
+				 this will terminate if profit achivied or time limit  
+				 				 
+				 if there is no setup immdaitly ...thats ok ..it has to keep running / montoring and setting up plan ..whenever it sees highrst probablity 
+				 
+				     some rules to place orders , but claude you compare with world class quant firms and lets come up with more strategies 
+					 
+				     chck the current price action 
+							
+					 see how far from order blocks 
+					 
+					 identify 1 hrly market structure 
+					
+					 identify support / Rest levels
+					 
+					 is prices up & down trending 
+					
+					 wait for the price to catch up with MA's to place trades in regular environment 
+					
+					 see if any intersection with weekly ma / daily / 4hr  mas to make decison 
+					
+					if too wider MAs ..thats high momemuntum trades
+							
+				    these are only few in my obsevation..claude you extend to above strategies and wan run in back testing ..
+							
+					its needs to keep track of profits and losses ..
+							
+					ideally will start with only one order in that hour per asset ...will run till hits profit / end of hour if it is in +ve
+							
+					TLL (trade loss limit), HLL (Hourly loss limit)....both would be % balance should be set by user in rules
+							
+					trades needs to close if it its TLL ..
+					
+				    if TLL occurs ..its needs to start evaluting again and looks for any more opportunities for that assets..technically repeat the cycle
+					
+					and no more trades from that tradebot if it its HLL in that hour and exit
+										
+			step5 engine should monitor cumulateive Daily loss limit ...if it is 20% loss of equity ..we should stop trdading for that day ..need to begin next day 
+			
+			
+			Step6 This should repeat till end of day 
+			
+			step7 needs to generate report for that day by asset and hourly 
+							
+						
+rules format static txt file :
+
+        ASSETS : (Expects symbols )
+		
+		Metals : XAUUSD, XAGUSD : TLL 
+		FX     : EYRUSD, GBPUSD, AUDUSD, NZDUSD
+		INDX   : NAS100, US30, SPX500, GER30
+        CRYPTO : BTCUSD, ETHUSD, SOLUSD, XRPUSD
+		
+		
+		# All % are of Equity 
+		# And this hourly 
+		
+		RISK  
+		TLL : 5% , HLL : 10%
+		
+		REWARD: 20% 
+		
+
+These enhnacements can implement later 
+
+Phase 2 
+
+        if there any econimic news expecting rite at the top of hour , bottom of hour or middle of the hour...will avoid around those minutues 
+         
