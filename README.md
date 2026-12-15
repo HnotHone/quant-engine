@@ -1,5 +1,7 @@
 # Quant Engine — hourly-cycle trade bot for MetaTrader 5
 
+> Resuming work? Start with [docs/PROJECT_NOTES.md](docs/PROJECT_NOTES.md): status, decisions log, model notes, roadmap.
+
 A background engine that trades user-defined groups of MT5 symbols in **hourly windows**,
 19:00 → 15:00 US Central, Sunday evening to Friday afternoon. It runs one trade bot per asset
 class, enforces per-trade, per-hour and per-day loss limits, learns which strategies work per
@@ -16,7 +18,7 @@ asset class, and writes a daily report by asset class and hour.
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt pytest
 
-python -m pytest                                                          # 64 tests, ~4 s
+python -m pytest                                                          # 71 tests, ~5 s
 python -m quant_engine check-rules --rules configs/rules.txt              # validate the rules file
 python -m quant_engine simulate --rules configs/rules.txt --days 1        # 1 trading day in ~30 s
 python -m quant_engine run --rules configs/rules.txt --broker paper       # 24/7 loop, paper account
@@ -31,7 +33,17 @@ $env:MT5_LOGIN="12345678"; $env:MT5_PASSWORD="..."; $env:MT5_SERVER="Broker-Demo
 python -m quant_engine run --rules configs/rules.txt --broker mt5
 ```
 
-Turn on **Algo Trading** in the terminal. Credentials come only from environment variables;
+Turn on **Algo Trading** in the terminal.
+
+### Live with MT5 from a Mac (Wine + bridge)
+
+Run the MT5 terminal and `quant_engine/broker/bridge_server.py` under Wine, then use
+`--broker mt5-bridge`. Step-by-step guide: [docs/MT5_BRIDGE_SETUP.md](docs/MT5_BRIDGE_SETUP.md).
+
+```bash
+python -m quant_engine mt5-check --rules configs/rules_demo.txt                # read-only check, no orders
+python -m quant_engine run --rules configs/rules_demo.txt --broker mt5-bridge
+``` Credentials come only from environment variables;
 they are never read from the rules file or written to logs.
 
 ### Backtest on your own MT5 data
@@ -77,7 +89,9 @@ quant_engine/
 ├── risk.py              TLL/HLL/REWARD budget, daily guard, position sizing
 ├── broker/
 │   ├── base.py          Broker interface + Credentials (from env)
-│   ├── mt5.py           MetaTrader5 adapter (Windows)
+│   ├── mt5.py           MetaTrader5 adapter (direct on Windows, or via the bridge)
+│   ├── mt5_bridge.py    bridge client (macOS/Linux side)
+│   ├── bridge_server.py standalone bridge server (runs next to MT5, under Windows/Wine)
 │   ├── paper.py         simulated account: fills at bid/ask, server-side SL/TP, equity
 │   ├── feeds.py         SyntheticFeed, CsvFeed (MT5 exports), multi-timeframe resampling
 │   └── catalog.py       illustrative symbol specs for paper trading
@@ -189,6 +203,6 @@ a limit without crossing it, so a limit counts as hit once less than 5% of its b
 * **Phase 2:** economic-news blackout around high-impact events at :00/:30.
 * Correlated exposure: no limit yet on several same-direction positions inside one class (e.g. 4 USD-short FX pairs).
 * Paper broker: no swap/financing, slippage only via bar gaps, illustrative contract specs.
-* MT5 adapter is unit-tested against a fake module only. Verify it on a demo account before anything else.
+* MT5 adapter and bridge are tested end to end over a real socket, but against a fake MT5 module. Verify on a demo account before anything else (`mt5-check`).
 * MT5 server-time offset is auto-detected from the latest tick at connect. Pass it explicitly if your broker's feed is stale on weekends.
 * Strategy parameters are unvalidated hypotheses. Next: walk-forward tests on real MT5 exports, per-hour edge statistics.

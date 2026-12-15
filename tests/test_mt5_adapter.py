@@ -35,7 +35,10 @@ class FakeMT5:
         pass
 
     def terminal_info(self):
-        return NS(trade_allowed=True)
+        return NS(trade_allowed=True, connected=True, build=4755)
+
+    def account_info(self):
+        return NS(login=123, balance=10_000.0, equity=9_990.0, currency="USD", trade_mode=0, leverage=100)
 
     def symbols_get(self):
         return [NS(name="XAUUSD.m")]

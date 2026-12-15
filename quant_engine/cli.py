@@ -3,6 +3,8 @@
     python -m quant_engine check-rules --rules configs/rules.txt
     python -m quant_engine run --rules configs/rules.txt --broker paper
     python -m quant_engine run --rules configs/rules.txt --broker mt5          # Windows + MT5 terminal
+    python -m quant_engine mt5-check --rules configs/rules.txt                 # test the MT5 bridge (no orders)
+    python -m quant_engine run --rules configs/rules.txt --broker mt5-bridge   # macOS/Linux via bridge
     python -m quant_engine simulate --rules configs/rules.txt --days 2
     python -m quant_engine simulate --rules configs/rules.txt --data-dir data/ --start 2026-11-03 --days 5
     python -m quant_engine report --day 2026-12-15
@@ -11,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -56,6 +59,77 @@ def cmd_check_rules(args) -> int:
     return 0
 
 
+def _mt5_broker(args):
+    from quant_engine.broker.mt5 import MT5Broker
+    if args.broker == "mt5-bridge":
+        from quant_engine.broker.mt5_bridge import MT5BridgeClient
+        client = MT5BridgeClient(args.bridge_host, args.bridge_port, os.environ.get("QE_BRIDGE_TOKEN"))
+        return MT5Broker(mt5_module=client, server_utc_offset_hours=args.server_utc_offset)
+    return MT5Broker(server_utc_offset_hours=args.server_utc_offset)
+
+
+def cmd_mt5_check(args) -> int:
+    """Read-only connectivity check: login, account, terminal, symbols, prices. Places NO orders."""
+    from quant_engine.broker.base import AuthError, BrokerError
+    logging.basicConfig(level=logging.INFO, format="  %(message)s")
+    rules = load_rules(args.rules)
+    try:
+        creds = Credentials.from_env()
+    except AuthError as exc:
+        print(f"FAIL credentials: {exc}")
+        return 1
+    where = f"bridge {args.bridge_host}:{args.bridge_port}" if args.broker == "mt5-bridge" else "local MetaTrader5 package"
+    print(f"1. Connecting to MT5 via {where} as {creds.login} @ {creds.server} ...")
+    try:
+        broker = _mt5_broker(args)
+        broker.connect(creds)
+    except (AuthError, BrokerError) as exc:
+        print(f"   FAIL: {exc}")
+        return 1
+    print("   OK")
+    try:
+        return _mt5_report(broker, rules)
+    except BrokerError as exc:
+        print(f"   FAIL: {exc}")
+        return 1
+
+
+def _mt5_report(broker, rules) -> int:
+    from quant_engine.engine.prep import validate_assets
+    ti = broker.mt5.terminal_info()
+    acct = broker.account()
+    print(f"2. Terminal: build {getattr(ti, 'build', '?')}, connected={getattr(ti, 'connected', '?')}, "
+          f"algo trading allowed={getattr(ti, 'trade_allowed', '?')}")
+    if not getattr(ti, "trade_allowed", True):
+        print("   WARNING: enable the 'Algo Trading' button in the MT5 toolbar or orders will be rejected")
+    kind = "DEMO" if acct.is_demo else "REAL MONEY"
+    print(f"3. Account {acct.login}: {kind}, balance {acct.balance:,.2f} {acct.currency}, equity {acct.equity:,.2f}, "
+          f"leverage 1:{acct.leverage}")
+    if not acct.is_demo:
+        print("   NOTE: the engine refuses to trade this account unless started with --allow-real")
+    offset = broker._offset.total_seconds() / 3600 if broker._offset is not None else 0
+    print(f"4. Server time: UTC{offset:+.0f} (override with --server-utc-offset if wrong, e.g. on weekends)")
+    print("5. Symbols from your rules:")
+    classes, missing = validate_assets(broker, rules.asset_classes)
+    now = datetime.now(timezone.utc)
+    for ac in rules.asset_classes:
+        for name, spec in classes.get(ac.name, {}).items():
+            tick = broker.tick(name)
+            bars = broker.bars(name, "M5", 2)
+            if tick is None or bars.empty:
+                print(f"   {ac.name:<7} {name:<12} no price data (market closed?)")
+                continue
+            age = (now - (bars.index[-1].to_pydatetime() + timedelta(minutes=5))).total_seconds() / 60
+            print(f"   {ac.name:<7} {name:<12} bid {tick.bid:<12g} spread {tick.spread:<9.5g} "
+                  f"last M5 bar {age:5.0f} min ago | contract {spec.contract_size:g}, lots {spec.volume_min:g}"
+                  f"..{spec.volume_max:g} step {spec.volume_step:g}")
+        for sym in missing.get(ac.name, []):
+            print(f"   {ac.name:<7} {sym:<12} NOT AVAILABLE at this broker (check the name in Market Watch)")
+    broker.disconnect()
+    print("Done. No orders were placed.")
+    return 0
+
+
 def cmd_run(args) -> int:
     rules = load_rules(args.rules)
     base = Path(args.home)
@@ -63,14 +137,13 @@ def cmd_run(args) -> int:
         log.warning("rules: %s", w)
     clock = RealClock()
     setup_logging(base / "logs", args.log_level, clock=clock)
-    if args.broker == "mt5":
-        from quant_engine.broker.mt5 import MT5Broker
-        broker = MT5Broker()
-        creds_provider = Credentials.from_env
-    else:
+    if args.broker == "paper":
         feed = SyntheticFeed(clock.now() - timedelta(days=HISTORY_DAYS), _all_symbols(rules), seed=args.seed)
         broker = PaperBroker(clock, feed, balance=args.balance)
         creds_provider = lambda: None  # noqa: E731
+    else:
+        broker = _mt5_broker(args)
+        creds_provider = Credentials.from_env
     engine = Engine(rules, broker, clock, creds_provider=creds_provider, state_dir=base / "state",
                     log_dir=base / "logs", report_dir=base / "reports",
                     notifier=Notifier(base / "logs" / "alerts.log", args.webhook), allow_real=args.allow_real)
@@ -132,6 +205,13 @@ def cmd_report(args) -> int:
     return 0
 
 
+def _add_mt5_args(p) -> None:
+    p.add_argument("--bridge-host", default="127.0.0.1", help="mt5-bridge: bridge server host")
+    p.add_argument("--bridge-port", type=int, default=18812, help="mt5-bridge: bridge server port")
+    p.add_argument("--server-utc-offset", type=float, default=None,
+                   help="MT5 server time offset in hours (default: auto-detect)")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="quant_engine", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--log-level", default="INFO")
@@ -143,13 +223,21 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("run", help="run the engine 24/7 (live loop)")
     p.add_argument("--rules", required=True)
-    p.add_argument("--broker", choices=["paper", "mt5"], default="paper")
+    p.add_argument("--broker", choices=["paper", "mt5", "mt5-bridge"], default="paper")
     p.add_argument("--allow-real", action="store_true", help="permit trading a REAL-money MT5 account")
     p.add_argument("--home", default="var", help="folder for state/, logs/, reports/")
     p.add_argument("--balance", type=float, default=10_000.0, help="paper account balance")
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--webhook", help="optional webhook URL for alerts")
     p.set_defaults(func=cmd_run)
+
+    _add_mt5_args(p)
+
+    p = sub.add_parser("mt5-check", help="read-only MT5 connectivity check (no orders)")
+    p.add_argument("--rules", required=True)
+    p.add_argument("--broker", choices=["mt5", "mt5-bridge"], default="mt5-bridge")
+    _add_mt5_args(p)
+    p.set_defaults(func=cmd_mt5_check)
 
     p = sub.add_parser("simulate", help="run the live engine on a simulated clock (fast)")
     p.add_argument("--rules", required=True)
