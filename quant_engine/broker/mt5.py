@@ -1,4 +1,7 @@
-"""MetaTrader 5 broker (Windows only: the `MetaTrader5` package needs a local MT5 terminal).
+"""MetaTrader 5 broker.
+
+Talks to the `MetaTrader5` Python package directly (Windows, next to the terminal) or, through
+`MT5BridgeClient`, to a bridge server running next to the terminal (macOS/Linux via Wine).
 
 Notes
 -----
@@ -33,7 +36,13 @@ class MT5Broker(Broker):
         self._offset = timedelta(hours=server_utc_offset_hours) if server_utc_offset_hours is not None else None
         self.deviation = deviation_points
         self._connected = False
-        self._tf = {name: getattr(self.mt5, f"TIMEFRAME_{name}") for name in ("M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1")}
+        self._tf_map: dict | None = None
+
+    @property
+    def _tf(self) -> dict:
+        if self._tf_map is None:  # lazy: a bridged module only knows its constants once connected
+            self._tf_map = {n: getattr(self.mt5, f"TIMEFRAME_{n}") for n in ("M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1")}
+        return self._tf_map
 
     # -- session -------------------------------------------------------------
     def connect(self, credentials: Credentials | None) -> None:
@@ -74,7 +83,14 @@ class MT5Broker(Broker):
         self._connected = False
 
     def is_connected(self) -> bool:
-        return self._connected and self.mt5.terminal_info() is not None
+        if not self._connected:
+            return False
+        try:
+            info = self.mt5.terminal_info()
+        except Exception:  # bridge down, terminal gone, ...
+            self._connected = False
+            return False
+        return info is not None and getattr(info, "connected", True)
 
     def _utc(self, server_ts: float) -> datetime:
         return datetime.fromtimestamp(server_ts, timezone.utc) - (self._offset or timedelta(0))
@@ -88,6 +104,9 @@ class MT5Broker(Broker):
                            a.trade_mode == self.mt5.ACCOUNT_TRADE_MODE_DEMO, a.leverage)
 
     def symbols(self) -> list[str]:
+        names = getattr(self.mt5, "symbol_names", None)  # bridge fast path: names only, not full structs
+        if callable(names):
+            return list(names())
         return [s.name for s in (self.mt5.symbols_get() or [])]
 
     def symbol_spec(self, symbol: str) -> SymbolSpec | None:
