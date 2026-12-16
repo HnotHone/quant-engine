@@ -60,7 +60,7 @@ def flat_broker(clock):
     n = 30 * 288
     store = store_with({"XAUUSD": make_bars(np.full(n, 2000.0), start="2026-11-02 12:00", wick=0.5)})
     b = PaperBroker(clock, store, balance=10_000)
-    b.connect(None)
+    b.connect()
     return b
 
 

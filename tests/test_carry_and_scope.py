@@ -37,7 +37,7 @@ def rise_then_fall(clock):
     down = up[-1] - np.arange(1, 200) * 3.0
     store = store_with({"XAUUSD": make_bars(np.concatenate([flat, up, down]), start=start.strftime("%Y-%m-%d %H:%M"), wick=1.0)})
     b = PaperBroker(clock, store, balance=10_000)
-    b.connect(None)
+    b.connect()
     return b
 
 

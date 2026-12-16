@@ -30,7 +30,7 @@ def trending_broker(clock, step_per_bar, start_price=2000.0):
     post = start_price + step_per_bar * np.arange(1, n - len(pre) + 1)
     store = store_with({"XAUUSD": make_bars(np.concatenate([pre, post]), start=start.strftime("%Y-%m-%d %H:%M"), wick=1.0)})
     b = PaperBroker(clock, store, balance=10_000)
-    b.connect(None)
+    b.connect()
     return b
 
 

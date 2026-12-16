@@ -1,26 +1,34 @@
 # Project notes: status, decisions, model notes
 
-Last updated 2026-12-15 (branch `phase1`). Read this first when resuming. Companion docs:
+Last updated 2026-12-16 (branch `labelbox`). Read this first when resuming. Companion docs:
+- `docs/PROPOSAL.md`: the re-scoped project (option C: Rust simulator + cross-check + fuzzer).
+- `docs/DEVIATION.md`: how far that is from the original idea.
 - `README.md`: how to run, architecture, rules format, strategy table.
-- `docs/MT5_BRIDGE_SETUP.md`: Mac (Wine) + MT5 + bridge setup, troubleshooting.
 - `docs/ProjNotes.txt`, `docs/MonkeyMaker_Requirements.*`: original requirements (yours).
 
-## 1. Where we paused
+## 0. Re-scope (2026-12-16)
+
+The project must run on an offline Linux desktop (no internet, no Windows, no Docker). On branch
+`labelbox` the MT5 adapter, Mac bridge, `mt5-check`, `--allow-real`, credentials and
+`rules_demo.txt` were removed; the paper broker is the only broker. That code is still on
+`phase1` / in git history. New core (option C, chosen 2026-12-16): a deterministic Rust simulation kernel, a Rust-vs-Python
+cross-check with the Python engine as reference, and a coverage-guided fuzzer that hunts
+loss-limit breaches (see `docs/PROPOSAL.md`).
+First known target: `daily_remaining()` (engine.py) ignores other bots' open risk, so in
+`per_asset` mode 4 bots can together risk more than the DLL budget.
+
+## 1. Where we paused (phase1, before the re-scope)
 
 | Piece | State |
 |---|---|
-| Phase 1 engine (hourly cycle, bots per asset class, TLL/HLL/DLL, REWARD, reports, learning) | Done, 71 tests pass (`python -m pytest -q`, ~4 s) |
+| Phase 1 engine (hourly cycle, bots per asset class, TLL/HLL/DLL, REWARD, reports, learning) | Done; 57 tests pass on `labelbox` (`python -m pytest -q`, ~4 s) |
 | `end_of_hour: close_all / carry_winners` | Done, tested |
 | `risk_scope: per_asset / account` | Done, tested |
-| MT5 direct adapter (Windows) | Written; tested only against a fake MT5 module |
-| MT5 bridge for Mac (`bridge_server.py` under Wine + `--broker mt5-bridge`) | Written; tested over a real socket against a fake MT5. **Never run against a real terminal yet.** |
+| MT5 direct adapter / Mac bridge | Removed on `labelbox`; kept on `phase1` |
 | Simulation | Works end to end on synthetic prices. **Its P&L is meaningless** (proves plumbing only). |
-| Git | The bridge work is **not committed** yet (see `git status`). |
 
-**Next step when resuming:** follow `docs/MT5_BRIDGE_SETUP.md`, then
-`python -m quant_engine mt5-check --rules configs/rules_demo.txt` on a **demo** account,
-then `run --broker mt5-bridge` with `configs/rules_demo.txt` and compare bot logs to the
-terminal's trade history.
+**Next step:** sessions 1–2 of `docs/PROPOSAL.md`: JSON scenario format, Python scenario
+executor with P1–P5 checked every step, canonical trace + hash, DLL overshoot as a failing scenario.
 
 ## 2. Decisions log
 

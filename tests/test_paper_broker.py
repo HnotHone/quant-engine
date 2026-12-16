@@ -17,7 +17,7 @@ def broker_on(closes, wick=0.0, start_after=1):
     df = make_bars(closes, start="2026-12-01 00:00", wick=wick)
     clock = SimClock(T0 + timedelta(minutes=5 * start_after))
     b = PaperBroker(clock, store_with({"XAUUSD": df}), balance=10_000)
-    b.connect(None)
+    b.connect()
     return b, clock
 
 
@@ -45,7 +45,7 @@ def test_gap_through_stop_fills_at_open():
     df.iloc[2] = [1980, 1981, 1979, 1980]  # bar gaps down through the 1990 stop
     clock = SimClock(T0 + timedelta(minutes=5))
     b = PaperBroker(clock, store_with({"XAUUSD": df}))
-    b.connect(None)
+    b.connect()
     r = b.market_order("XAUUSD", Side.BUY, 0.1, 1990, 2010, 1, "t")
     clock.sleep(5 * 60 * 3)
     assert b.closed_trade(r.ticket).close_price == pytest.approx(1980)  # worse than the stop
@@ -74,10 +74,10 @@ def test_simulated_auth_failures():
     clock = SimClock(T0)
     b = PaperBroker(clock, store_with({"XAUUSD": make_bars([2000.0] * 3)}), fail_logins=2)
     with pytest.raises(AuthError):
-        b.connect(None)
+        b.connect()
     with pytest.raises(AuthError):
-        b.connect(None)
-    b.connect(None)
+        b.connect()
+    b.connect()
     assert b.is_connected() and b.login_attempts == 3
 
 

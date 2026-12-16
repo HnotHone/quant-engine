@@ -4,9 +4,8 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import Callable
 
-from quant_engine.broker.base import AuthError, Broker, BrokerError, Credentials
+from quant_engine.broker.base import AuthError, Broker, BrokerError
 from quant_engine.clock import Clock
 from quant_engine.models import SymbolSpec
 from quant_engine.rules import AssetClassRules, Rules
@@ -31,15 +30,14 @@ class PrepResult:
     error: str = ""
 
 
-def connect_with_retries(broker: Broker, creds: Credentials | None, retries: int, wait_seconds: float,
-                         clock: Clock) -> tuple[bool, str, bool]:
+def connect_with_retries(broker: Broker, retries: int, wait_seconds: float, clock: Clock) -> tuple[bool, str, bool]:
     """Returns (connected, error, auth_failure). Total attempts = 1 + retries."""
     if broker.is_connected():
         return True, "", False
     last, auth_fail = "", False
     for attempt in range(1, retries + 2):
         try:
-            broker.connect(creds)
+            broker.connect()
             log.info("connected to broker (attempt %d)", attempt)
             return True, "", False
         except AuthError as exc:
@@ -87,22 +85,14 @@ def validate_assets(broker: Broker, classes: tuple[AssetClassRules, ...]) -> tup
     return resolved, missing
 
 
-def prepare(broker: Broker, rules: Rules, creds_provider: Callable[[], Credentials | None], clock: Clock,
-            allow_real: bool) -> tuple[PrepResult, bool]:
+def prepare(broker: Broker, rules: Rules, clock: Clock) -> tuple[PrepResult, bool]:
     """Returns (result, auth_failure)."""
     s = rules.settings
-    try:
-        creds = creds_provider()
-    except AuthError as exc:
-        return PrepResult(False, error=str(exc)), True
-    connected, err, auth_fail = connect_with_retries(broker, creds, s.auth_retries, s.auth_retry_wait_seconds, clock)
+    connected, err, auth_fail = connect_with_retries(broker, s.auth_retries, s.auth_retry_wait_seconds, clock)
     if not connected:
         return PrepResult(False, error=err), auth_fail
     try:
         acct = broker.account()
-        if not acct.is_demo and not allow_real:
-            broker.disconnect()
-            return PrepResult(False, error="REAL-money account detected; refusing to trade without --allow-real"), False
         classes, missing = validate_assets(broker, rules.asset_classes)
     except BrokerError as exc:
         return PrepResult(False, error=f"prep failed: {exc}"), False

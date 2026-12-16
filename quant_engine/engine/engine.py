@@ -8,7 +8,7 @@ Per hourly window:
 Across the day: halt everything if equity falls DLL% below the day-start equity; at the end of
 the trading day (15:00 CT) write the daily report.
 
-The engine is single-threaded on purpose: bots are stepped cooperatively, which keeps MT5
+The engine is single-threaded on purpose: bots are stepped cooperatively, which keeps broker
 calls on one thread and makes the whole thing deterministic under a simulated clock.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from quant_engine.bot import BotStatus, OpenTrade, TradeBot, trade_record
-from quant_engine.broker.base import Broker, BrokerError, Credentials
+from quant_engine.broker.base import Broker, BrokerError
 from quant_engine.clock import Clock
 from quant_engine.engine.prep import PrepResult, prepare
 from quant_engine.learning import StrategyTracker
@@ -36,22 +36,20 @@ log = logging.getLogger("qe.engine")
 
 class Engine:
     def __init__(self, rules: Rules, broker: Broker, clock: Clock, *,
-                 creds_provider: Callable[[], Credentials | None],
                  state_dir: str | Path, log_dir: str | Path, report_dir: str | Path,
                  notifier: Notifier | None = None, tracker: StrategyTracker | None = None,
                  strategies_factory: Callable[[], list[Strategy]] = build_strategies,
-                 calendar: TradingCalendar | None = None, allow_real: bool = False, strict: bool = False,
+                 calendar: TradingCalendar | None = None, strict: bool = False,
                  idle_sleep_cap: float = 60.0):
         s = rules.settings
         self.rules, self.broker, self.clock = rules, broker, clock
-        self.creds_provider = creds_provider
         self.log_dir, self.report_dir = Path(log_dir), Path(report_dir)
         self.ledger = Ledger(Path(state_dir) / "ledger")
         self.tracker = tracker or StrategyTracker(Path(state_dir) / "strategy_stats.json")
         self.notifier = notifier or Notifier(Path(log_dir) / "alerts.log")
         self.strategies_factory = strategies_factory
         self.calendar = calendar or TradingCalendar(s.timezone, s.session_start_hour, s.session_end_hour)
-        self.allow_real, self.strict = allow_real, strict
+        self.strict = strict
         self.idle_sleep_cap = idle_sleep_cap
 
         self.prepared: dict[str, PrepResult] = {}
@@ -126,7 +124,7 @@ class Engine:
             self.prepared[window.key] = PrepResult(False, error="auth paused after repeated failures")
             return
         log.info("prep for window %s", window.key)
-        result, auth_fail = prepare(self.broker, self.rules, self.creds_provider, self.clock, self.allow_real)
+        result, auth_fail = prepare(self.broker, self.rules, self.clock)
         self.prepared[window.key] = result
         if result.ok:
             self.failed_auth_windows = 0

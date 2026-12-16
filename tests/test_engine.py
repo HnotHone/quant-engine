@@ -34,7 +34,7 @@ def build(tmp_path, feed, dll=50, fail_logins=0, side=Side.BUY, extra=""):
     rules = parse_rules(RULES.format(dll=dll, extra=extra))
     clock = SimClock(SUNDAY_OPEN - timedelta(minutes=20))
     broker = PaperBroker(clock, feed, balance=10_000, fail_logins=fail_logins)
-    engine = Engine(rules, broker, clock, creds_provider=lambda: None, state_dir=tmp_path / "state",
+    engine = Engine(rules, broker, clock, state_dir=tmp_path / "state",
                     log_dir=tmp_path / "logs", report_dir=tmp_path / "reports", notifier=Notifier(),
                     strategies_factory=lambda: [AlwaysSignal(side=side, stop_dist=0, rr=1.5)],
                     strict=True, idle_sleep_cap=3600)

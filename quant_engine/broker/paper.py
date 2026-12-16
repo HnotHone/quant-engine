@@ -1,6 +1,6 @@
-"""Paper broker: simulates an MT5 account (fills, server-side SL/TP, equity) on a price feed.
+"""Paper broker: simulates a broker account (fills, server-side SL/TP, equity) on a price feed.
 
-Conventions (match MT5): bars are BID prices; ask = bid + spread. Longs close at bid,
+Conventions (MT5-style): bars are BID prices; ask = bid + spread. Longs close at bid,
 shorts close at ask. If a bar touches both SL and TP, SL is assumed first (conservative).
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ from datetime import datetime
 
 import pandas as pd
 
-from quant_engine.broker.base import AuthError, Broker, BrokerError, Credentials
+from quant_engine.broker.base import AuthError, Broker, BrokerError
 from quant_engine.broker.catalog import CATALOG, FALLBACK_USD_PER, PaperSymbol
 from quant_engine.broker.feeds import BarStore
 from quant_engine.clock import Clock
@@ -41,7 +41,7 @@ class PaperBroker(Broker):
         self._tickets = itertools.count(1001)
 
     # -- session -------------------------------------------------------------
-    def connect(self, credentials: Credentials | None) -> None:
+    def connect(self) -> None:
         self.login_attempts += 1
         if self._fail_logins > 0:
             self._fail_logins -= 1

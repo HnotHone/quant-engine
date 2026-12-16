@@ -7,3 +7,4 @@ var/
 runs/
 .env
 .DS_Store
+.Rhistory

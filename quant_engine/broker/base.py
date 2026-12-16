@@ -1,9 +1,7 @@
 """Broker interface. Engine, bots and strategies only ever talk to this."""
 from __future__ import annotations
 
-import os
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
 
 import pandas as pd
 
@@ -18,33 +16,10 @@ class AuthError(BrokerError):
     pass
 
 
-@dataclass(frozen=True)
-class Credentials:
-    login: int
-    password: str
-    server: str
-    terminal_path: str | None = None
-
-    @classmethod
-    def from_env(cls) -> "Credentials":
-        """Reads MT5_LOGIN, MT5_PASSWORD, MT5_SERVER and optional MT5_TERMINAL_PATH."""
-        missing = [k for k in ("MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER") if not os.environ.get(k)]
-        if missing:
-            raise AuthError(f"missing environment variables: {', '.join(missing)}")
-        try:
-            login = int(os.environ["MT5_LOGIN"])
-        except ValueError:
-            raise AuthError("MT5_LOGIN must be the numeric account number") from None
-        return cls(login, os.environ["MT5_PASSWORD"], os.environ["MT5_SERVER"], os.environ.get("MT5_TERMINAL_PATH"))
-
-    def __repr__(self) -> str:  # never leak the password into logs
-        return f"Credentials(login={self.login}, server={self.server!r})"
-
-
 class Broker(ABC):
     @abstractmethod
-    def connect(self, credentials: Credentials | None) -> None:
-        """Log in. Raises AuthError on bad credentials, BrokerError on other failures."""
+    def connect(self) -> None:
+        """Open the session. Raises AuthError on a refused login, BrokerError on other failures."""
 
     @abstractmethod
     def disconnect(self) -> None: ...

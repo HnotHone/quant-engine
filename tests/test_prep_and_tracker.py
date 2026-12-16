@@ -6,7 +6,6 @@ from quant_engine.broker.paper import PaperBroker
 from quant_engine.clock import SimClock
 from quant_engine.engine.prep import connect_with_retries, prepare, resolve_symbol
 from quant_engine.learning import StrategyTracker
-from quant_engine.models import AccountInfo
 from tests.conftest import make_bars, store_with
 
 T0 = datetime(2026, 12, 1, tzinfo=timezone.utc)
@@ -31,33 +30,23 @@ def _broker(fail_logins=0):
 def test_connect_retries_twice_then_gives_up():
     b, clock = _broker(fail_logins=5)
     t = clock.now()
-    ok, err, auth = connect_with_retries(b, None, retries=2, wait_seconds=20, clock=clock)
+    ok, err, auth = connect_with_retries(b, retries=2, wait_seconds=20, clock=clock)
     assert not ok and auth and b.login_attempts == 3
     assert clock.now() - t == timedelta(seconds=40)  # waited between attempts, not after the last
 
 
 def test_connect_succeeds_on_retry():
     b, clock = _broker(fail_logins=1)
-    ok, _, _ = connect_with_retries(b, None, retries=2, wait_seconds=1, clock=clock)
+    ok, _, _ = connect_with_retries(b, retries=2, wait_seconds=1, clock=clock)
     assert ok and b.login_attempts == 2
 
 
 def test_prepare_validates_symbols(rules):
     b, clock = _broker()
-    res, auth = prepare(b, rules, lambda: None, clock, allow_real=False)
+    res, auth = prepare(b, rules, clock)
     assert res.ok and not auth
     assert list(res.classes["Metals"]) == ["XAUUSD"] and res.missing["Metals"] == ["XAGUSD"]
     assert list(res.classes["FX"]) == ["EURUSD"] and res.missing["FX"] == ["USDJPY"]
-
-
-def test_prepare_refuses_real_account(rules, monkeypatch):
-    b, clock = _broker()
-    monkeypatch.setattr(b, "account", lambda: AccountInfo(1, 1000, 1000, "USD", is_demo=False))
-    res, _ = prepare(b, rules, lambda: None, clock, allow_real=False)
-    assert not res.ok and "REAL" in res.error
-    b2, clock2 = _broker()
-    monkeypatch.setattr(b2, "account", lambda: AccountInfo(1, 1000, 1000, "USD", is_demo=False))
-    assert prepare(b2, rules, lambda: None, clock2, allow_real=True)[0].ok
 
 
 def test_tracker_rewards_winners_and_forgives_over_time(tmp_path):

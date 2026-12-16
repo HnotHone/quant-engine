@@ -1,54 +1,35 @@
-# Quant Engine — hourly-cycle trade bot for MetaTrader 5
+# Quant Engine — hourly-cycle multi-asset trading engine (paper broker + simulator)
 
-> Resuming work? Start with [docs/PROJECT_NOTES.md](docs/PROJECT_NOTES.md): status, decisions log, model notes, roadmap.
+> Resuming work? Start with [docs/PROJECT_NOTES.md](docs/PROJECT_NOTES.md). The current project plan
+> (Rust simulator + cross-check + fuzzer that hunts loss-limit breaches) is in [docs/PROPOSAL.md](docs/PROPOSAL.md).
 
-A background engine that trades user-defined groups of MT5 symbols in **hourly windows**,
+A background engine that trades user-defined groups of symbols in **hourly windows**,
 19:00 → 15:00 US Central, Sunday evening to Friday afternoon. It runs one trade bot per asset
 class, enforces per-trade, per-hour and per-day loss limits, learns which strategies work per
 asset class, and writes a daily report by asset class and hour.
 
-> **Risk warning.** Nothing here guarantees profit in any hour or on any day. Run in `paper` mode
-> or on an MT5 **demo** account first. The engine refuses real-money accounts unless you pass
-> `--allow-real`. The sample risk settings (TLL 5%, HLL 10%, DLL 20%) are what the
-> requirements asked for and are **very aggressive**; `check-rules` prints warnings about them.
+It runs **offline only**: a paper broker on recorded (CSV) or synthetic bars, driven by a real-time
+or simulated clock. There is no live broker, no credentials and no real money. Stack: Python 3.12,
+numpy, pandas (pytest for tests).
 
-## Quick start (macOS / Linux / Windows)
+> **Note.** Nothing here guarantees profit in any hour or on any day. The sample risk settings
+> (TLL 5%, HLL 10%, DLL 20%) are **very aggressive**; `check-rules` prints warnings about them.
+
+## Quick start (Linux / macOS, no network needed after install)
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt pytest
 
-python -m pytest                                                          # 71 tests, ~5 s
+python -m pytest                                                          # ~4 s
 python -m quant_engine check-rules --rules configs/rules.txt              # validate the rules file
 python -m quant_engine simulate --rules configs/rules.txt --days 1        # 1 trading day in ~30 s
-python -m quant_engine run --rules configs/rules.txt --broker paper       # 24/7 loop, paper account
+python -m quant_engine run --rules configs/rules.txt                      # real-time loop, paper account
 ```
 
-### Live with MT5 (Windows, MT5 terminal installed and logged in once)
+### Backtest on recorded bars
 
-```powershell
-pip install -r requirements.txt          # installs MetaTrader5 on Windows only
-$env:MT5_LOGIN="12345678"; $env:MT5_PASSWORD="..."; $env:MT5_SERVER="Broker-Demo"
-# optional: $env:MT5_TERMINAL_PATH="C:\Program Files\MetaTrader 5\terminal64.exe"
-python -m quant_engine run --rules configs/rules.txt --broker mt5
-```
-
-Turn on **Algo Trading** in the terminal.
-
-### Live with MT5 from a Mac (Wine + bridge)
-
-Run the MT5 terminal and `quant_engine/broker/bridge_server.py` under Wine, then use
-`--broker mt5-bridge`. Step-by-step guide: [docs/MT5_BRIDGE_SETUP.md](docs/MT5_BRIDGE_SETUP.md).
-
-```bash
-python -m quant_engine mt5-check --rules configs/rules_demo.txt                # read-only check, no orders
-python -m quant_engine run --rules configs/rules_demo.txt --broker mt5-bridge
-``` Credentials come only from environment variables;
-they are never read from the rules file or written to logs.
-
-### Backtest on your own MT5 data
-
-Export bars per symbol to `data/<SYMBOL>*.csv` (`time,open,high,low,close`, UTC; M1 or M5).
+Put bars per symbol in `data/<SYMBOL>*.csv` (`time,open,high,low,close`, UTC; M1 or M5).
 Include at least 160 days of history before the start date. The live engine then replays them on a
 simulated clock:
 
@@ -88,12 +69,9 @@ quant_engine/
 ├── models.py            Side, Tick, Position, ClosedTrade, …
 ├── risk.py              TLL/HLL/REWARD budget, daily guard, position sizing
 ├── broker/
-│   ├── base.py          Broker interface + Credentials (from env)
-│   ├── mt5.py           MetaTrader5 adapter (direct on Windows, or via the bridge)
-│   ├── mt5_bridge.py    bridge client (macOS/Linux side)
-│   ├── bridge_server.py standalone bridge server (runs next to MT5, under Windows/Wine)
+│   ├── base.py          Broker interface
 │   ├── paper.py         simulated account: fills at bid/ask, server-side SL/TP, equity
-│   ├── feeds.py         SyntheticFeed, CsvFeed (MT5 exports), multi-timeframe resampling
+│   ├── feeds.py         SyntheticFeed, CsvFeed (recorded bars), multi-timeframe resampling
 │   └── catalog.py       illustrative symbol specs for paper trading
 ├── market/              indicators (EMA/ATR/RSI/z-score/efficiency ratio), structure
 │                        (swings, HH/HL trend, S/R levels, order blocks), timeframes
@@ -107,7 +85,7 @@ quant_engine/
 ```
 
 The engine is **single-threaded and cooperative**: every `poll_seconds` it steps each bot. That
-keeps all MT5 calls on one thread (the MT5 Python API is not thread-safe) and makes simulated runs
+keeps all broker calls on one thread and makes simulated runs
 deterministic. Each bot is still its own instance with its own state and log file.
 
 ## Strategies
@@ -203,6 +181,4 @@ a limit without crossing it, so a limit counts as hit once less than 5% of its b
 * **Phase 2:** economic-news blackout around high-impact events at :00/:30.
 * Correlated exposure: no limit yet on several same-direction positions inside one class (e.g. 4 USD-short FX pairs).
 * Paper broker: no swap/financing, slippage only via bar gaps, illustrative contract specs.
-* MT5 adapter and bridge are tested end to end over a real socket, but against a fake MT5 module. Verify on a demo account before anything else (`mt5-check`).
-* MT5 server-time offset is auto-detected from the latest tick at connect. Pass it explicitly if your broker's feed is stale on weekends.
-* Strategy parameters are unvalidated hypotheses. Next: walk-forward tests on real MT5 exports, per-hour edge statistics.
+* Strategy parameters are unvalidated hypotheses. Next: walk-forward tests on recorded bars, per-hour edge statistics.
