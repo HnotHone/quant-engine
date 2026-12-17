@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Learns which strategies work per asset class and re-weights them over time.
 
 Each closed trade is scored in R-multiples (P&L / money risked). A strategy's weight is

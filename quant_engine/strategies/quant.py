@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Classic systematic (quant-desk) strategies: breakout, mean reversion, opening range."""
 from __future__ import annotations
 

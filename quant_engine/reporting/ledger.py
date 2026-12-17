@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Append-only CSV ledgers: every closed trade and every finished hourly bot run."""
 from __future__ import annotations
 

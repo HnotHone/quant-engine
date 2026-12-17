@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """The engine: runs forever, drives the hourly cycle and enforces the daily loss limit.
 
 Per hourly window:

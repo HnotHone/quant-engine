@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Logging setup: console + engine log, and one log file per trade bot per hour.
 
 Timestamps come from the engine's Clock, so simulated runs log simulated (market) time.

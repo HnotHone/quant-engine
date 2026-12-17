@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Command line: check-rules | run | simulate | report.
 
     python -m quant_engine check-rules --rules configs/rules.txt

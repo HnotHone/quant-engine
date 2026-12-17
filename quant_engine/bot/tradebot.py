@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """TradeBot: trades ONE asset class for ONE hourly window.
 
 Lifecycle (driven by the engine calling step() every poll):

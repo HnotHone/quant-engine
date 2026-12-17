@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Injectable clocks so the same engine runs live (RealClock) or simulated (SimClock)."""
 from __future__ import annotations
 

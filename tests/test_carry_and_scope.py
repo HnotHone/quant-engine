@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """end_of_hour=carry_winners (trailing hand-over between hours) and risk_scope=per_asset|account."""
 import csv
 import logging

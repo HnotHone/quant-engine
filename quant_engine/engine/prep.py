@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Step 2 of every hour: connect (with lockout-safe retries) and validate the asset list."""
 from __future__ import annotations
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Price feeds for the paper broker: synthetic (random but realistic-ish) or CSV replay."""
 from __future__ import annotations
 

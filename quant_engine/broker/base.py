@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Broker interface. Engine, bots and strategies only ever talk to this."""
 from __future__ import annotations
 

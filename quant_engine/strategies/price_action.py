@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Price-action strategies: order blocks and S/R breakout-retest."""
 from __future__ import annotations
 

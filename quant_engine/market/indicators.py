@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Vectorised technical indicators. All take/return pandas objects; no lookahead."""
 from __future__ import annotations
 

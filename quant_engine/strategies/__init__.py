@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Strategy registry. Add a new strategy by subclassing Strategy and listing it here."""
 from __future__ import annotations
 

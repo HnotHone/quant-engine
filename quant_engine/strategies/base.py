@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Strategy interface and the shared market context strategies read from."""
 from __future__ import annotations
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Trading calendar: sessions run 19:00 -> 15:00 (America/Chicago), Sun evening to Fri afternoon.
 
 A trading day is labelled by the date its session *ends* (futures convention), so the

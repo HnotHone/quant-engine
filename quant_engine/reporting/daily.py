@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """End-of-day report: P&L and ROI by asset class and hour, plus per-strategy stats."""
 from __future__ import annotations
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Paper broker: simulates a broker account (fills, server-side SL/TP, equity) on a price feed.
 
 Conventions (MT5-style): bars are BID prices; ask = bid + spread. Longs close at bid,

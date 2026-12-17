@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 from quant_engine.models import Side
 from quant_engine.risk import DailyGuard, HourlyBudget, position_size
 from quant_engine.rules import RiskRules

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Timeframe names (MT5 style) and their bar lengths."""
 from __future__ import annotations
 

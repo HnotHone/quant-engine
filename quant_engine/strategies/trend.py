@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Trend-following strategies built on moving averages (the user's core ideas)."""
 from __future__ import annotations
 

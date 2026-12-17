@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Risk rules: TLL (per trade), HLL + REWARD (per bot per hour), DLL (account per day), sizing."""
 from __future__ import annotations
 

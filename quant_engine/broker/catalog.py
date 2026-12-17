@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Illustrative symbol specs for the paper broker. NOT broker quotes: verify against MT5."""
 from __future__ import annotations
 

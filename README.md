@@ -182,3 +182,7 @@ a limit without crossing it, so a limit counts as hit once less than 5% of its b
 * Correlated exposure: no limit yet on several same-direction positions inside one class (e.g. 4 USD-short FX pairs).
 * Paper broker: no swap/financing, slippage only via bar gaps, illustrative contract specs.
 * Strategy parameters are unvalidated hypotheses. Next: walk-forward tests on recorded bars, per-hour edge statistics.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Copyright (c) 2026 SA.

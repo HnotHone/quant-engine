@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """User notifications. Phase 1: log + alerts file. Optional webhook (Slack/Discord/Teams style)."""
 from __future__ import annotations
 

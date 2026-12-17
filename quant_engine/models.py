@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Core value objects shared by every module (broker-agnostic)."""
 from __future__ import annotations
 

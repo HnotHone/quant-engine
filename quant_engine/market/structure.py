@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SA
 """Price-action structure: swing points, market structure, S/R levels, order blocks."""
 from __future__ import annotations
 
